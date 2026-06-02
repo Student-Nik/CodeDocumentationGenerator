@@ -45,27 +45,25 @@ public class DocumentationRequestService {
     	// For Consuming GROQ POST API
     	RestTemplate restTemplate = new RestTemplate();
     	
-    	// Create AI prompt
-    	String prompt = """
-    			Generate clean, professional documentation for the following %s code.
+    	// AI Prompt
+        String prompt = """
+                You are an expert software engineer and technical writer. 
+                Your task is to generate **clean, professional, and well-structured documentation** for the following %s code.
 
-    			Rules:
-    			- Return ONLY the improved documented code.
-    			- Add proper comments or docstrings.
-    			- Do NOT add markdown headings.
-    			- Do NOT add examples.
-    			- Do NOT add commit messages.
-    			- Do NOT add explanations outside the code.
-    			- Do NOT wrap the code in triple backticks.
+                Instructions:
+                - Output ONLY the improved documented code.
+                - Include meaningful comments or docstrings for functions, classes, and important logic.
+                - Maintain the original code structure and formatting.
+                - Do NOT include markdown headings, examples, commit messages, or explanations outside the code.
+                - Do NOT wrap the code in triple backticks.
 
-    			Code:
-    			%s
-    			""".formatted(
+                Code to document:
+                %s
+                """.formatted(
     			        documentationRequestDto.getLanguage(),
     			        documentationRequestDto.getCode()
     			);
 
-        
         // Headers
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -97,6 +95,8 @@ public class DocumentationRequestService {
                 (Map<String, Object>) choices.get(0).get("message");
 
         String generatedDoc = msg.get("content").toString();
+        
+        System.out.println("Generated Doc:"+generatedDoc);
 
         // Save to DB
         DocumentationRequest documentationRequest = new DocumentationRequest();
@@ -106,6 +106,8 @@ public class DocumentationRequestService {
         documentationRequest.setCreatedAt(LocalDateTime.now());
         
         return documentationRequestRepository.save(documentationRequest);
+        
+        
         
     }
 	

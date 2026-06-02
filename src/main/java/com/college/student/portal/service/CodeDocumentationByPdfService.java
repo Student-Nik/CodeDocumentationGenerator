@@ -15,6 +15,7 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.college.student.portal.dto.CodeDocumentationByPdfDTO;
+import com.college.student.portal.dto.CodeDocumentationResponseDTO;
 import com.college.student.portal.entity.CodeDocumentationByPdf;
 import com.college.student.portal.repository.CodeDocumentationByPdfRepository;
 import com.college.student.portal.utils.PdfUtils;
@@ -45,20 +46,20 @@ public class CodeDocumentationByPdfService {
 
         // AI Prompt
         String prompt = """
-                Generate clean, professional documentation for the following %s code.
+                You are an expert software engineer and technical writer. 
+                Your task is to generate **clean, professional, and well-structured documentation** for the following %s code.
 
-                Rules:
-                - Return ONLY the improved documented code.
-                - Add proper comments or docstrings.
-                - Do NOT add markdown headings.
-                - Do NOT add examples.
-                - Do NOT add commit messages.
-                - Do NOT add explanations outside the code.
+                Instructions:
+                - Output ONLY the improved documented code.
+                - Include meaningful comments or docstrings for functions, classes, and important logic.
+                - Maintain the original code structure and formatting.
+                - Do NOT include markdown headings, examples, commit messages, or explanations outside the code.
                 - Do NOT wrap the code in triple backticks.
 
-                Code:
+                Code to document:
                 %s
                 """.formatted(language, code);
+
 
         // Headers
         HttpHeaders headers = new HttpHeaders();
@@ -89,23 +90,34 @@ public class CodeDocumentationByPdfService {
     }
     
     // handle Multipart file + DTO
-    public CodeDocumentationByPdf processCode(MultipartFile file, CodeDocumentationByPdfDTO dto) throws Exception {
-       
-    	// Read uploaded file content
+    public CodeDocumentationResponseDTO processCode(
+            MultipartFile file,
+            CodeDocumentationByPdfDTO dto) throws Exception {
+    	
+    	String fileName = file.getOriginalFilename();
+
+    	if (fileName == null ||
+    	    !(fileName.endsWith(".java") ||
+    	      fileName.endsWith(".c") ||
+    	      fileName.endsWith(".cpp") ||
+    	      fileName.endsWith(".py") ||
+    	      fileName.endsWith(".js"))) {
+
+    	    throw new RuntimeException("Only source code files (.java, .c, .cpp, .py, .js) are allowed.");
+    	}
+
+
         String code = new String(file.getBytes());
 
-        // 2. Call Groq API
         String generatedDoc = callGroqApi(code, dto.getLanguage());
 
-        // 3. Generate PDF
         byte[] pdfBytes = PdfUtils.generateDocumentationPdf(
-            file.getOriginalFilename(),
-            dto.getLanguage(),
-            code,
-            generatedDoc
+                file.getOriginalFilename(),
+                dto.getLanguage(),
+                code,
+                generatedDoc
         );
 
-        // 4. Save to DB
         CodeDocumentationByPdf entity = new CodeDocumentationByPdf();
         entity.setFileName(file.getOriginalFilename());
         entity.setCodeContent(file.getBytes());
@@ -113,9 +125,20 @@ public class CodeDocumentationByPdfService {
         entity.setPdfContent(pdfBytes);
         entity.setCreatedAt(LocalDateTime.now());
 
-        return codeDocumentationByPdfRepository.save(entity);
+        CodeDocumentationByPdf saved =
+                codeDocumentationByPdfRepository.save(entity);
+        
+        System.out.println("Generated Doc:\n" + generatedDoc);
+
+
+        return new CodeDocumentationResponseDTO(
+                saved.getId(),
+                "Documentation generated successfully",
+                "/download-pdf/" + saved.getId(),
+                generatedDoc
+        );
     }
-    
+
     // Download PDF
     public CodeDocumentationByPdf getPdfById(Integer id) {
         return codeDocumentationByPdfRepository.findById(id)
